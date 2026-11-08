@@ -117,6 +117,8 @@ node/canvas scale `+0x130` (read live), UIscale = winH/1600, offset calibrated o
 perspective homography. Calibration is a scale+translate RANSAC fit (`AtlasHomography`); the linear part
 is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-notes.md` "FULLY SOLVED".
 
+**After a game patch, start with `PATCH_RECOVERY.md`**: step-by-step recovery, known probe traps and per-patch offset history.
+
 ## Key facts (validated live; re-verify per patch)
 
 - Chain: AOB "Game States" → GameState → InGameState (active state) → `AreaInstance @ +0x2A0` →
