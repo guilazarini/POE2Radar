@@ -547,6 +547,24 @@ internal static class AtlasGridScan
                               (off == Poe2.AtlasNode.DataStatus ? "   <= committed DataStatus" : ""));
         }
 
+        // Status cross-check: the element's own Flags byte (bit1 = visited) is an independent reference
+        // for which nodeData byte is the real status, since a value histogram alone can't tell them apart.
+        Console.WriteLine($"  nodeData status vs element Flags +0x{Poe2.AtlasNode.Flags:X3} (status,flags -> count):");
+        foreach (var off in new[] { 0x2B5, 0x2BC, 0x2BD, 0x2CC, 0x2CF })
+        {
+            var cross = new Dictionary<(byte S, byte F), int>();
+            foreach (var el in nodes)
+            {
+                var st = Ptr(reader, el + Poe2.AtlasNode.DataStorage);
+                var nd = st == 0 ? 0 : Ptr(reader, st + Poe2.AtlasNode.DataModel);
+                if (nd == 0 || !reader.TryReadStruct<byte>(nd + off, out var sb)) continue;
+                reader.TryReadStruct<byte>(el + Poe2.AtlasNode.Flags, out var fb);
+                cross[(sb, fb)] = cross.GetValueOrDefault((sb, fb)) + 1;
+            }
+            Console.WriteLine($"    +0x{off:X3}{(off == Poe2.AtlasNode.DataStatus ? " (committed)" : "")}  " +
+                              string.Join("  ", cross.OrderByDescending(k => k.Value).Take(10).Select(k => $"{k.Key.S:X2},{k.Key.F:X2}->{k.Value}")));
+        }
+
         // Connection graph: on the canvas (the parent holding the most of these nodes).
         var parents = new Dictionary<nint, int>();
         foreach (var el in nodes)

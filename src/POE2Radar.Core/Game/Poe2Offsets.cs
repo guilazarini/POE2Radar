@@ -610,11 +610,11 @@ public static class Poe2
     public static class AtlasNode
     {
         public const int MapNodeId   = 0x300; // ✓ u32 — distinct per node
-        public const int Content     = 0x310; // ⚠ 2026-09-05: this slot is now GridPos, NOT a content-row ptr. Rolled content lives on the +0x300 row at +0x38. Do not read as content.
+        public const int Content     = 0x310; // ✓ live 2026-11 — EndgameMapAtlas row ptr again (2026-09-05 had GridPos here); 523/866 nodes carry one, --atlas-resolve reads its names.
         public const int State       = 0x32C; // (community) u8 state (seen =1 on loaded nodes)
         public const int Biome       = 0x32E; // ⚠ 2026-09-05: NO LONGER a 0..12 biome index (byte scatter 0..255). Independently confirmed by --atlas-nodescan finding no biome-shaped field anywhere on the node or its data struct. Unresolved — do not rely on it.
         public const int Flags       = 0x32F; // (community) u8: bit0 unlocked, bit1 visited
-        public const int GridPos     = 0x310;  // ✓ live 2026-09-05 StdTuple2D<int> X[-48..31] Y[16..127] — the node-graph key. 2026-09-05: was 0x320. // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
+        public const int GridPos     = 0x320;  // ✓ live 2026-11 StdTuple2D<int> X[-64..47] Y[-32..63] — the node-graph key. 2026-11 patch: back to 0x320 (2026-09-05 had it at 0x310). // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
         public const int Completion  = 0x339; // (community) u8 per-node completion id
         public const int ContentVec  = 0x350; // (community) StdVector begin (content list); End @ +0x358
 
@@ -627,7 +627,7 @@ public static class Poe2
         public const int DataStorage = 0x10;   // *(node+0x10) → storage
         public const int DataModel   = 0x20;   // *(storage+0x20) → nodeData
         public const int DataBiome   = 0x2CE;  // u8 within nodeData
-        public const int DataStatus  = 0x2BC;  // ✓ live 2026-09-05 — u8 within nodeData: bit0 accessible, bit1 completed, bit2 locked.
+        public const int DataStatus  = 0x2CF;  // ✓ live 2026-11 — u8 within nodeData: bit0 accessible, bit1 completed, bit2 locked. 2026-11 patch: back to 0x2CF (was 0x2BC, which now reads a constant 0x7D/0x00); agrees 866/866 with the element Flags byte (--atlas-gridscan cross-check).
                                                // 2026-09-05: was 0x2CF, which now reads a CONSTANT — so every node reported
                                                // Completed=true and `atlasHideCompleted` hid the entire atlas. Re-found by
                                                // --atlas-gridscan's status sweep: {1 x177 accessible, 3 x70 completed, 4 x153 locked}.
@@ -670,7 +670,7 @@ public static class Poe2
     /// the shallowest stable path). <see cref="ExpectedChildCount"/> is a secondary signature (18 children).</summary>
     public static class AtlasPanel
     {
-        public const int UiRootChildIndex  = 22; // ✓ live 2026-06-08 — stable across a cold restart
+        public const int UiRootChildIndex  = 21; // ✓ live 2026-11 — was 22 until the 2026-11 patch; confirmed by 18 children + visible while open (--atlas-gates). Stable across a cold restart.
         public const int ExpectedChildCount = 18; // ✓ signature (panel had 18 children closed + open)
     }
 

@@ -7503,7 +7503,7 @@ static int RunAtlasMarker(ProcessHandle process, MemoryReader reader)
     {
         var el = queue.Dequeue();
         if (el == 0 || !visited.Add(el) || SafePtr(reader, el + 0x08) != el) continue;
-        if (!nodeSet.Contains(el)) { var p300 = SafePtr(reader, el + 0x300); if (p300 != 0 && nodeSet.Contains(p300)) markers.Add(el); }
+        if (!nodeSet.Contains(el)) { var p300 = SafePtr(reader, el + Poe2.AtlasGraph.CurrentMarkerNodePtr); if (p300 != 0 && nodeSet.Contains(p300)) markers.Add(el); }
         var first = SafePtr(reader, el + 0x10);
         if (first != 0 && reader.TryReadStruct<nint>(el + 0x18, out var last))
         { var n = ((long)last - (long)first) / 8; if (n is > 0 and <= 16384) for (long k = 0; k < n; k++) queue.Enqueue(SafePtr(reader, first + (nint)(k * 8))); }
@@ -7513,7 +7513,7 @@ static int RunAtlasMarker(ProcessHandle process, MemoryReader reader)
     Console.WriteLine($"non-node elements whose +0x300 → a node: {markers.Count}\n");
     foreach (var m in markers)
     {
-        var node = SafePtr(reader, m + 0x300);
+        var node = SafePtr(reader, m + Poe2.AtlasGraph.CurrentMarkerNodePtr);
         reader.TryReadStruct<float>(m + Poe2.UiElement.RelativePos, out var mrx); reader.TryReadStruct<float>(m + Poe2.UiElement.RelativePos + 4, out var mry);
         reader.TryReadStruct<uint>(m + Poe2.UiElement.Flags, out var fl);
         Console.WriteLine($"  marker 0x{m:X}  vt 0x{SafePtr(reader, m):X} (mod +0x{(long)SafePtr(reader, m) - (long)process.MainModuleBase:X})  relPos=({mrx:F0},{mry:F0})  visBit={((fl >> 0x0B) & 1)}");
