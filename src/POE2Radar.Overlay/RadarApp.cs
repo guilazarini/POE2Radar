@@ -578,6 +578,7 @@ public sealed class RadarApp : IDisposable
     {
         loaded = _priceBook.IsLoaded,
         league = _priceBook.League,
+        detectedLeague = _priceBook.DetectedLeague,   // raw in-game read (ServerData.League) — diagnoses offset drift
         count = _priceBook.ItemCount,
         exPerDivine = _priceBook.ExPerDivine,
         exPerChaos = _priceBook.ExPerChaos,

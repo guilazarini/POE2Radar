@@ -34,9 +34,9 @@ public readonly record struct PriceResult(string Name, double Exalted, int Quant
 /// anchors — Divine=1, Exalted≈0.0066, and the dirt-cheap unique floor ≈0.0017 div), and
 /// <c>core.rates.exalted</c> is Exalted-per-Divine, so <c>ex = primaryValue × rates.exalted</c> uniformly.</para>
 ///
-/// <para>poe.ninja has no clean league-list endpoint, so the current league NAME is still discovered via
-/// poe2scout's lightweight <c>/Leagues</c> (its <c>Value</c> strings match what poe.ninja expects, e.g.
-/// "Runes of Aldur"); the divine/chaos RATES come from poe.ninja itself so prices stay self-consistent.</para>
+/// <para>The current league NAME comes from poe.ninja's <c>index-state</c> (<c>economyLeagues[]</c>), with
+/// poe2scout's <c>/Leagues</c> as a fallback; the divine/chaos RATES come from poe.ninja's overviews so
+/// prices stay self-consistent.</para>
 ///
 /// <para>This is the recyclable data source: ground-loot valuation, runeforge rewards, expedition choices,
 /// ritual/vendor overlays all consume <see cref="TryByArt"/> / <see cref="TryByName"/>.</para>
@@ -63,6 +63,8 @@ public sealed class PriceBook
 
     private const string NinjaExchange = "https://poe.ninja/poe2/api/economy/exchange/current/overview";
     private const string NinjaStashItem = "https://poe.ninja/poe2/api/economy/stash/current/item/overview";
+    private const string NinjaIndexState = "https://poe.ninja/poe2/api/data/index-state";
+    private const string ScoutLeagues = "https://api.poe2scout.com/poe2/Leagues";
 
     private static readonly HttpClient Http = CreateHttp();
     private static readonly JsonSerializerOptions Json = new()
@@ -90,6 +92,7 @@ public sealed class PriceBook
     public bool IsLoaded => _byName.Count > 0 || _byArt.Count > 0;
     public int ItemCount => _byArt.Count + _byName.Count;
     public string League => _league;
+    public string? DetectedLeague => _detectedLeague;
     public string Status { get; private set; } = "not started";
     public DateTime LastFetchUtc => _lastFetchUtc;
     public int RefreshIntervalMinutes { get; set; } = 30;
@@ -214,27 +217,59 @@ public sealed class PriceBook
     {
         if (_leagueOverride != null) return _leagueOverride;
         var detected = _detectedLeague;
-        List<ScoutLeague> leagues;
-        try
-        {
-            var json = await Http.GetStringAsync("https://poe2scout.com/api/poe2/Leagues").ConfigureAwait(false);
-            leagues = JsonSerializer.Deserialize<List<ScoutLeague>>(json, Json) ?? new();
-        }
-        catch
-        {
-            return detected ?? ""; // list unreachable — trust the in-game string (already poe.ninja-shaped)
-        }
+        var leagues = await FetchLeagueListAsync().ConfigureAwait(false);
+        if (leagues.Count == 0)
+            return detected ?? _league; // list unreachable — trust the in-game string, else keep the last good league
 
         if (detected != null)
         {
-            var match = leagues.FirstOrDefault(l => string.Equals(l.Value, detected, StringComparison.OrdinalIgnoreCase));
-            return match?.Value ?? detected; // canonical casing if known, else the raw in-game name
+            var match = leagues.FirstOrDefault(l => string.Equals(l.Name, detected, StringComparison.OrdinalIgnoreCase));
+            if (match != null) return match.Name; // canonical casing
+            // Not a known economy league → the memory read is stale/drifted (ServerData.League moves with
+            // patches). Don't price against garbage; fall through to the current league.
+            Status = $"in-game league '{detected}' not in league list — using current league";
         }
 
-        var pick = leagues.FirstOrDefault(l => l.IsCurrent && !l.Value.StartsWith("HC", StringComparison.OrdinalIgnoreCase))
-                   ?? leagues.FirstOrDefault(l => l.IsCurrent)
+        // Lists are newest-first: the first softcore, non-permanent league is the current challenge league.
+        var pick = leagues.FirstOrDefault(l => l.Current && !l.Hardcore && !IsPermanent(l.Name))
+                   ?? leagues.FirstOrDefault(l => !l.Hardcore && !IsPermanent(l.Name))
                    ?? leagues.FirstOrDefault();
-        return pick?.Value ?? "";
+        return pick?.Name ?? "";
+
+        static bool IsPermanent(string n) =>
+            n.Equals("Standard", StringComparison.OrdinalIgnoreCase) || n.Equals("Hardcore", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed record LeagueInfo(string Name, bool Hardcore, bool Current);
+
+    /// <summary>Current economy leagues, newest first. Primary: poe.ninja's <c>index-state</c>
+    /// (<c>economyLeagues[]</c> — the same names its overview endpoints take). Fallback: poe2scout's
+    /// <c>/Leagues</c> (moved from poe2scout.com/api/… — which now serves the HTML site — to
+    /// api.poe2scout.com in Nov 2026). Empty list if both are unreachable.</summary>
+    private static async Task<List<LeagueInfo>> FetchLeagueListAsync()
+    {
+        try
+        {
+            var json = await Http.GetStringAsync(NinjaIndexState).ConfigureAwait(false);
+            var idx = JsonSerializer.Deserialize<NinjaIndexStateDto>(json, Json);
+            var list = idx?.EconomyLeagues?
+                .Where(l => !string.IsNullOrWhiteSpace(l.Name))
+                .Select(l => new LeagueInfo(l.Name.Trim(), l.Hardcore, true)).ToList();
+            if (list is { Count: > 0 }) return list;
+        }
+        catch { }
+        try
+        {
+            var json = await Http.GetStringAsync(ScoutLeagues).ConfigureAwait(false);
+            var list = (JsonSerializer.Deserialize<List<ScoutLeague>>(json, Json) ?? new())
+                .Where(l => !string.IsNullOrWhiteSpace(l.Value))
+                .Select(l => new LeagueInfo(l.Value.Trim(),
+                    l.Value.StartsWith("HC", StringComparison.OrdinalIgnoreCase) || l.Value.Equals("Hardcore", StringComparison.OrdinalIgnoreCase),
+                    l.IsCurrent)).ToList();
+            if (list.Count > 0) return list;
+        }
+        catch { }
+        return new();
     }
 
     // Convert poe.ninja core.rates → our Exalted-per-Divine / Exalted-per-Chaos. rates are "units per
@@ -391,7 +426,18 @@ public sealed class PriceBook
 
     // ── DTOs ─────────────────────────────────────────────────────────────────────
 
-    // poe2scout /Leagues — used only to discover the current league name.
+    // poe.ninja /poe2/api/data/index-state — economyLeagues[] lists the live economy leagues, newest first.
+    private sealed class NinjaIndexStateDto
+    {
+        public List<NinjaLeague>? EconomyLeagues { get; set; }
+    }
+    private sealed class NinjaLeague
+    {
+        public string Name { get; set; } = "";
+        public bool Hardcore { get; set; }
+    }
+
+    // poe2scout /Leagues — fallback league-list source.
     private sealed class ScoutLeague
     {
         public string Value { get; set; } = "";

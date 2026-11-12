@@ -825,7 +825,7 @@ async function pollPrices(){
     if(lg && p.league) lg.placeholder = p.league + ' (auto)';
     if(st){
       st.textContent = p.loaded
-        ? `${p.league||'?'} — ${p.count||0} items loaded`
+        ? `${p.league||'?'} — ${p.count||0} items loaded` + (p.detectedLeague ? ` · in-game: ${p.detectedLeague}` : ' · in-game: not read')
         : (p.status||'loading…');
       st.style.color = p.loaded ? 'var(--good, #3ddc97)' : 'var(--ink-dim)';
     }

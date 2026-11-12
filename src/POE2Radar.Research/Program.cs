@@ -549,7 +549,7 @@ static int RunLeague(ProcessHandle process, MemoryReader reader, string? needle)
     var serverDataStruct = SafePtr(reader, (nint)sdsVec.First); // vec[0] → ServerDataStructure
 
     var needles = string.IsNullOrWhiteSpace(needle)
-        ? new[] { "Aldur", "Hardcore", "Standard" }
+        ? new[] { "Aldur", "Rites", "Hardcore", "Standard" }
         : new[] { needle.Trim() };
     Console.WriteLine($"ServerData 0x{serverData:X}  ServerDataStructure 0x{serverDataStruct:X}  InGameState 0x{igs:X}");
     Console.WriteLine($"Needles: {string.Join(", ", needles.Select(n => $"\"{n}\""))}\n");
