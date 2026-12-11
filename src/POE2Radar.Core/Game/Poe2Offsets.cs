@@ -39,11 +39,11 @@ public static class Poe2
     /// </summary>
     public static class InGameState
     {
-        public const int AreaInstanceData = 0x2A0; // ✓ → AreaInstance (validated: target holds the local player). 2026-09-05 league patch shifted +0x10 (was 0x290).
-        public const int UiRoot           = 0x300; // ✓ → root UiElement (self-ref; children are UI elements). 2026-09-05 league patch shifted +0x10 (was 0x2F0).
-        public const int Camera           = 0x378; // ✓ → Camera object (Zoom @ +0x528 == 1.0 confirmed). 2026-09-05 league patch shifted +0x10 (was 0x368).
-        public const int WorldData        = 0x310; // (GH2-drift) → WorldData (area name + camera) — TBD
-        public const int UiRootStructPtr  = 0x340; // (GH2-drift) reads 0 here — TBD
+        public const int AreaInstanceData = 0x2A0; // ✓ → AreaInstance (validated: target holds the local player). Unchanged in 2026-12 PoE2 1.0. 2026-09-05 league patch shifted +0x10 (was 0x290).
+        public const int UiRoot           = 0x318; // ✓ → root UiElement (self-ref; children are UI elements). 2026-12 PoE2 1.0 shifted +0x18 (was 0x300; --verify-fields). 2026-09-05 league patch shifted +0x10 (was 0x2F0).
+        public const int Camera           = 0x338; // ✓ → Camera object (--camera: W2S matrix @ +0x190 spreadX≈475). 2026-12 PoE2 1.0 shifted -0x40 (was 0x378). 2026-09-05 league patch shifted +0x10 (was 0x368).
+        public const int WorldData        = 0x328; // (GH2-drift) → WorldData — assumed +0x18 with UiRoot. Was 0x310.
+        public const int UiRootStructPtr  = 0x358; // (GH2-drift) assumed +0x18. Was 0x340.
     }
 
     public static class UiRootStruct
@@ -60,14 +60,14 @@ public static class Poe2
     /// </summary>
     public static class AreaInstance
     {
-        public const int AreaInfoPtr      = 0x0A0;  // ✓ → WorldAreas row (see Poe2.AreaInfo); Code validated 'P3_3'/'Glacial Tarn'. 2026-09-05 league patch shifted -0x08 (was 0x0A0, which now holds the WorldAreas.dat file object, not the row). 2026-11 patch shifted +0x08 (was 0x098), code+name re-validated live.
-        public const int LocalPlayer      = 0x5D8;  // ✓ → player Entity (value-scanned player matched here). 2026-11 patch shifted +0x08 (was 0x5D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x5B8); 2026-06-25 shifted +0x18 (was 0x5A0).
-        public const int ServerDataPtr    = 0x5B8;  // ✓ → ServerData (gateway to player inventories; +0x20 here = LocalPlayer @ 0x5D8). 2026-11 patch shifted +0x08 (was 0x5B0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x598); 2026-06-25 shifted +0x18 (was 0x580).
-        public const int AwakeEntities    = 0x718;  // ✓ StdMap of live entities (id→EntityPtr). 2026-11 patch shifted +0x28, NOT the +0x08 of the player block (was 0x6F0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6D8); 2026-06-25 shifted +0x18 (was 0x6C0).
-        public const int SleepingEntities = 0x728;  // ✓ StdMap. 2026-11 patch shifted +0x28 (was 0x700). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6E8); 2026-06-25 shifted +0x18 (was 0x6D0).
-        public const int TerrainMetadata  = 0x8F8;  // ✓ TerrainStruct base. 2026-11 patch shifted +0x28 (was 0x8D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x8B8); 2026-06-25 shifted +0x18 (was 0x8A0).
-        public const int CurrentAreaLevel = 0x0C4;  // ⚠ int — per-area; so far only read in a hideout (65). 2026-11 patch shifted +0x08 (was 0x0BC). 2026-09-05 league patch shifted -0x08 (was 0x0C4, which now reads 0).
-        public const int CurrentAreaHash  = 0x11C;  // ⚠ uint — per-area random hash; zone-change flip not yet re-checked. 2026-11 patch shifted +0x08 (was 0x114). 2026-09-05 league patch shifted -0x08 (was 0x11C).
+        public const int AreaInfoPtr      = 0x0A8;  // ✓ → WorldAreas row (see Poe2.AreaInfo); Code validated 'G1_8' via --recover. 2026-12 PoE2 1.0 shifted +0x08 (was 0x0A0). 2026-11 patch shifted +0x08 (was 0x098); 2026-09-05 league patch shifted -0x08.
+        public const int LocalPlayer      = 0x5E8;  // ✓ → player Entity (--recover: Metadata/Characters/... + ServerData @ -0x20). 2026-12 PoE2 1.0 shifted +0x10 (was 0x5D8). 2026-11 patch shifted +0x08 (was 0x5D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x5B8); 2026-06-25 shifted +0x18 (was 0x5A0).
+        public const int ServerDataPtr    = 0x5C8;  // ✓ → ServerData (gateway to player inventories; +0x20 here = LocalPlayer @ 0x5E8). 2026-12 PoE2 1.0 shifted +0x10 (was 0x5B8). 2026-11 patch shifted +0x08 (was 0x5B0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x598); 2026-06-25 shifted +0x18 (was 0x580).
+        public const int AwakeEntities    = 0x750;  // ✓ StdMap of live entities (id→EntityPtr). 2026-12 PoE2 1.0 shifted +0x38 (was 0x718; --verify-fields size=60 monsters). 2026-11 patch shifted +0x28 (was 0x6F0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6D8); 2026-06-25 shifted +0x18 (was 0x6C0).
+        public const int SleepingEntities = 0x760;  // ✓ StdMap. 2026-12 PoE2 1.0 shifted +0x38 (was 0x728; --verify-fields size=443 doodads). 2026-11 patch shifted +0x28 (was 0x700). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x6E8); 2026-06-25 shifted +0x18 (was 0x6D0).
+        public const int TerrainMetadata  = 0x940;  // ✓ TerrainStruct base. 2026-12 PoE2 1.0 shifted +0x48 (was 0x8F8; --verify-fields CONSISTENT 51x63 tiles). 2026-11 patch shifted +0x28 (was 0x8D0). 2026-09-05 league patch shifted +0x10; 2026-07-16 shifted +0x08 (was 0x8B8); 2026-06-25 shifted +0x18 (was 0x8A0).
+        public const int CurrentAreaLevel = 0x0CC;  // ✓ int — keep +0x24 from AreaInfoPtr (0xA8→0xCC); --verify-fields / --recover: level 8 in G1_8. 2026-12 PoE2 1.0. 2026-11 patch shifted +0x08 (was 0x0BC). 2026-09-05 league patch shifted -0x08 (was 0x0C4, which now reads 0).
+        public const int CurrentAreaHash  = 0x130;  // ✓ uint — /state reads non-trivial hash (e.g. 0xA7E5…). 0x124 was the high dword of a heap pointer (always 0x3C0). Zone-change flip still worth a quick check. 2026-12 PoE2 1.0. 2026-11 patch shifted +0x08 (was 0x114). 2026-09-05 league patch shifted -0x08 (was 0x11C).
     }
 
     /// <summary>
@@ -165,9 +165,10 @@ public static class Poe2
     public static class Camera
     {
         // The matrix is stored duplicated (two identical 0x40-byte copies back-to-back); the first
-        // copy is at +0x1A0. Row-major Matrix4x4; screen = project(world * M). Validated visually.
-        public const int WorldToScreenMatrix = 0x1A0;
-        public const int Zoom = 0x528; // float, == 1.0 confirmed
+        // copy is at +0x190 (was +0x1A0 pre-1.0). Row-major Matrix4x4; screen = project(world * M).
+        // ✓ --camera 2026-12 PoE2 1.0: matrix@+0x190 / +0x1D0, player≈center, spreadX≈475.
+        public const int WorldToScreenMatrix = 0x190;
+        public const int Zoom = 0x528; // ⚠ float — was == 1.0; Zoom field may have drifted in 1.0 (verify found none).
     }
 
     /// <summary>MinimapIcon component — present on entities the game marks as map POIs (waypoints,
@@ -294,7 +295,7 @@ public static class Poe2
     /// +0x08 ptr InventoryStruct, +0x10 ptr (= +0x08 − 0x10, the fingerprint invariant).</summary>
     public static class ServerData
     {
-        public const int League = 0x2160;  // ✓ live 2026-09-05, re-validated after the 2026-11 patch (--league) — std::wstring current league name, EXACTLY poe.ninja/poe2scout's Value (e.g. "HC Runes of Aldur", "Standard", "Hardcore"). The HC/SC prefix lets us auto-detect the price league. 2026-09-05 league patch shifted -0x80 (was 0x21E0).
+        public const int League = 0x22E0;  // ✓ live 2026-12 PoE2 1.0 (--league → "Conquerors of Wraeclast"). Was 0x2160. std::wstring current league name, EXACTLY poe.ninja/poe2scout's Value (e.g. "HC Runes of Aldur", "Standard", "Hardcore"). The HC/SC prefix lets us auto-detect the price league. 2026-09-05 league patch shifted -0x80 (was 0x21E0).
         public const int PlayerServerDataVec = 0x48;  // ✓ StdVector<IntPtr>; [0] → ServerDataStructure
         public const int PlayerInventoriesVec = 0x320; // ✓ (on ServerDataStructure) StdVector<InventoryArrayStruct>
         public const int InvArrayStride = 0x18;        // ✓ sizeof(InventoryArrayStruct)
@@ -530,7 +531,7 @@ public static class Poe2
     /// Cheap ground-truth for "what is the user pointing at", invaluable for mapping entities/elements.</summary>
     public static class MouseOver
     {
-        public const int HostFromInGameState = 0x310; // ✓ → host object. 2026-09-05 league patch shifted +0x10 (was 0x300 — note the NEW UiRoot is 0x300, so a stale value here silently walks the UI root instead).
+        public const int HostFromInGameState = 0x328; // ⚠ → host object. 2026-12 PoE2 1.0: assumed +0x18 with UiRoot (was 0x310). 2026-09-05 league patch shifted +0x10 (was 0x300 — note a stale value here silently walks the UI root instead).
         public const int SubFromHost         = 0x3F0; // ✓ → sub object
         public const int EntityFromSub       = 0xA8;  // ✓ → hovered Entity (0 when nothing/UI hovered)
     }

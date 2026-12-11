@@ -140,22 +140,27 @@ Confie nos valores e nos resultados, não nos textos fixos das sondas:
 
 Referência para perceber padrões. Note que alguns campos **voltaram** a valores antigos em 2026-11.
 
-| Campo | 2026-09-05 | 2026-11 |
-|---|---|---|
-| `AreaInstance.AreaInfoPtr` | `0x098` | `0x0A0` |
-| `AreaInstance.CurrentAreaLevel` | `0x0BC` | `0x0C4` |
-| `AreaInstance.CurrentAreaHash` | `0x114` | `0x11C` |
-| `AreaInstance.ServerDataPtr` | `0x5B0` | `0x5B8` |
-| `AreaInstance.LocalPlayer` | `0x5D0` | `0x5D8` |
-| `AreaInstance.AwakeEntities` | `0x6F0` | `0x718` |
-| `AreaInstance.SleepingEntities` | `0x700` | `0x728` |
-| `AreaInstance.TerrainMetadata` | `0x8D0` | `0x8F8` |
-| `AtlasPanel.UiRootChildIndex` | 22 | 21 |
-| `AtlasNode.GridPos` | `0x310` | `0x320` |
-| `AtlasNode.DataStatus` | `0x2BC` | `0x2CF` |
+| Campo | 2026-09-05 | 2026-11 | 2026-12 (PoE2 1.0) |
+|---|---|---|---|
+| `InGameState.UiRoot` | `0x300` | `0x300` | `0x318` |
+| `InGameState.Camera` | `0x378` | `0x378` | `0x338` |
+| `AreaInstance.AreaInfoPtr` | `0x098` | `0x0A0` | `0x0A8` |
+| `AreaInstance.CurrentAreaLevel` | `0x0BC` | `0x0C4` | `0x0CC` |
+| `AreaInstance.CurrentAreaHash` | `0x114` | `0x11C` | `0x130` ⚠ |
+| `AreaInstance.ServerDataPtr` | `0x5B0` | `0x5B8` | `0x5C8` |
+| `AreaInstance.LocalPlayer` | `0x5D0` | `0x5D8` | `0x5E8` |
+| `AreaInstance.AwakeEntities` | `0x6F0` | `0x718` | `0x750` |
+| `AreaInstance.SleepingEntities` | `0x700` | `0x728` | `0x760` |
+| `AreaInstance.TerrainMetadata` | `0x8D0` | `0x8F8` | `0x940` |
+| `AtlasPanel.UiRootChildIndex` | 22 | 21 | ? |
+| `AtlasNode.GridPos` | `0x310` | `0x320` | ? |
+| `AtlasNode.DataStatus` | `0x2BC` | `0x2CF` | ? |
 
-Sem mudança em 2026-11: `InGameState.*`, o layout de `UiElement` e `MapUiElement`, `Life`,
-`ServerData.League`, `AtlasGraph.ConnectionsVec` e `AtlasNode.DataMapId`.
+Sem mudança em 2026-12 (1.0): `InGameState.AreaInstanceData` (`0x2A0`), layout de `UiElement` /
+`MapUiElement` (DefaultShift `+0x358`, Zoom `+0x390`), `Life` vitals, Entity Details/ComponentList.
+
+⚠ Em 1.0 o `--recover` antigo pegava falso positivo (LocalPlayer no header sem AreaInfo ASCII) —
+agora ranqueia hits e exige código de área ASCII.
 
 Acrescente uma coluna a cada patch e registre o motivo no comentário do offset em `Poe2Offsets.cs`.
 

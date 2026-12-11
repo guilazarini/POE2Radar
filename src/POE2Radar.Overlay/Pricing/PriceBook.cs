@@ -86,6 +86,11 @@ public sealed class PriceBook
     private string _league = "";
     private string? _leagueOverride;
     private volatile string? _detectedLeague; // league name read from game memory (Poe2Live.LeagueName)
+    // Bumped whenever the league inputs change. A fetch that started under an older generation must not
+    // mark the book fresh — otherwise a league read arriving MID-fetch (e.g. the startup fetch begins before
+    // the world thread reads the in-game league) is overwritten by that fetch's _lastFetchUtc = now, and the
+    // wrong league sticks for a full RefreshIntervalMinutes.
+    private int _leagueGen;
 
     public double ExPerDivine { get; private set; } = 1;
     public double ExPerChaos { get; private set; } = 1;
@@ -119,6 +124,7 @@ public sealed class PriceBook
         var v = string.IsNullOrWhiteSpace(league) ? null : league.Trim();
         if (v == _leagueOverride) return;
         _leagueOverride = v;
+        Interlocked.Increment(ref _leagueGen);
         _lastFetchUtc = DateTime.MinValue; // force the next RefreshIfDue to re-fetch
     }
 
@@ -130,7 +136,11 @@ public sealed class PriceBook
         var v = string.IsNullOrWhiteSpace(league) ? null : league.Trim();
         if (v == _detectedLeague) return;
         _detectedLeague = v;
-        if (_leagueOverride == null) _lastFetchUtc = DateTime.MinValue; // only matters when auto-detecting
+        if (_leagueOverride == null)   // only matters when auto-detecting
+        {
+            Interlocked.Increment(ref _leagueGen);
+            _lastFetchUtc = DateTime.MinValue;
+        }
     }
 
     /// <summary>Call periodically (cheap when not due). Kicks a background fetch when stale and not already running.</summary>
@@ -179,6 +189,7 @@ public sealed class PriceBook
         try
         {
             Status = "fetching…";
+            var gen = Volatile.Read(ref _leagueGen);
             var league = await ResolveLeagueAsync().ConfigureAwait(false);
             if (string.IsNullOrEmpty(league)) { Status = "no league"; return; }
             var lg = Uri.EscapeDataString(league);
@@ -200,7 +211,8 @@ public sealed class PriceBook
             _byArt = byArt;
             _byName = byName;
             _league = league;
-            _lastFetchUtc = DateTime.UtcNow;
+            // League inputs changed while we fetched → leave the book stale so RefreshIfDue refetches now.
+            _lastFetchUtc = gen == Volatile.Read(ref _leagueGen) ? DateTime.UtcNow : DateTime.MinValue;
             Status = $"loaded {byName.Count} by name + {byArt.Count} by art for '{league}'";
             SaveCache();
         }
@@ -295,7 +307,8 @@ public sealed class PriceBook
             var data = JsonSerializer.Deserialize<NinjaOverview>(await Http.GetStringAsync(url).ConfigureAwait(false), Json);
             if (data?.Lines == null) return;
             if (getRate() <= 0) { ApplyRates(data.Core); setRate(ExPerDivine); }
-            var rate = getRate();
+            // This overview's own rate (see FetchUniquesAsync); fall back to the shared one.
+            var rate = data.Core?.Rates is { } r && r.TryGetValue("exalted", out var own) && own > 0 ? own : getRate();
             if (rate <= 0) return; // can't price without a rate
 
             // items[] maps id → name/image; join the priced lines[] to it by id.
@@ -331,7 +344,9 @@ public sealed class PriceBook
             var data = JsonSerializer.Deserialize<NinjaOverview>(await Http.GetStringAsync(url).ConfigureAwait(false), Json);
             if (data?.Lines == null) return;
             if (getRate() <= 0) { ApplyRates(data.Core); setRate(ExPerDivine); }
-            var rate = getRate();
+            // Convert with THIS overview's own divine→exalted rate: each poe.ninja snapshot carries its own
+            // core.rates, and mixing the exchange page's rate into stash prices skewed uniques by ~1-2%.
+            var rate = data.Core?.Rates is { } r && r.TryGetValue("exalted", out var own) && own > 0 ? own : getRate();
             if (rate <= 0) return;
 
             foreach (var ln in data.Lines)
@@ -339,7 +354,10 @@ public sealed class PriceBook
                 if (string.IsNullOrWhiteSpace(ln.Name) || ln.PrimaryValue <= 0) continue;
                 var ex = ln.PrimaryValue * rate;
                 var item = new PricedItem(ln.Name.Trim(), ex, ln.ListingCount ?? 0, type);
-                Upsert(byName, Normalize(ln.Name), item);
+                // One unique NAME can have several rows (Runes of Aldur lists every unique twice: the plain
+                // base and a "Runemastered" base worth 100-500× more). The loot-tag text is just the name,
+                // so keep the MOST-LISTED row — the common drop — not the priciest variant.
+                Upsert(byName, Normalize(ln.Name), item, preferVolume: true);
                 var art = ArtBasenameFromIcon(ln.Icon);
                 if (art != null) Upsert(byArt, art, item, preferVolume: true);
             }
@@ -347,7 +365,8 @@ public sealed class PriceBook
         catch { }
     }
 
-    /// <summary>Insert/replace on a key collision. By NAME (unique keys) keep the higher value. By ART,
+    /// <summary>Insert/replace on a key collision. Exchange rows by NAME keep the higher value; unique rows
+    /// by NAME prefer volume (plain vs Runemastered variants share a name). By ART,
     /// currency TIERS share one icon (Exalted/Greater/Perfect Exalted → same "CurrencyAddModToRare" art),
     /// so keeping the most VALUABLE made every plain Exalted inherit Perfect Exalted's price — instead keep
     /// the MOST-TRADED listing (<paramref name="preferVolume"/>), which is the common drop.</summary>
@@ -378,8 +397,14 @@ public sealed class PriceBook
 
     // ── disk cache ─────────────────────────────────────────────────────────────
 
+    // Bump whenever the indexing/conversion logic changes, so a cache built by an older build is refetched
+    // instead of serving its stale values for up to RefreshIntervalMinutes.
+    // 2 = unique names prefer volume (plain over Runemastered) + per-overview rates.
+    private const int CacheVersion = 2;
+
     private sealed class CacheDto
     {
+        public int Version { get; set; }
         public string League { get; set; } = "";
         public DateTime FetchedUtc { get; set; }
         public double ExPerDivine { get; set; }
@@ -395,6 +420,7 @@ public sealed class PriceBook
             if (!File.Exists(_cachePath)) { Status = "no cache; will fetch"; return; }
             var dto = JsonSerializer.Deserialize<CacheDto>(File.ReadAllText(_cachePath), Json);
             if (dto == null) return;
+            if (dto.Version != CacheVersion) { Status = "cache from an older build; will fetch"; return; }
             // Honor a configured league: a cache for a different league shouldn't be used.
             if (_leagueOverride != null && !string.Equals(dto.League, _leagueOverride, StringComparison.OrdinalIgnoreCase)) return;
             _byArt = new Dictionary<string, PricedItem>(dto.ByArt, StringComparer.OrdinalIgnoreCase);
@@ -416,7 +442,7 @@ public sealed class PriceBook
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var dto = new CacheDto
             {
-                League = _league, FetchedUtc = _lastFetchUtc, ExPerDivine = ExPerDivine, ExPerChaos = ExPerChaos,
+                Version = CacheVersion, League = _league, FetchedUtc = _lastFetchUtc, ExPerDivine = ExPerDivine, ExPerChaos = ExPerChaos,
                 ByArt = new(_byArt), ByName = new(_byName),
             };
             File.WriteAllText(_cachePath, JsonSerializer.Serialize(dto, Json));

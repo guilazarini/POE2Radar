@@ -24,6 +24,10 @@ internal static class Recovery
     private static nint Ptr(MemoryReader reader, nint addr)
         => reader.TryReadStruct<nint>(addr, out var p) && Plausible(p) ? p : 0;
 
+    // PoE2 1.0 grew InGameState / AreaInstance past the old 0x800 / 0xA00 windows; keep headroom.
+    private const int InGameStateScan = 0x1200;
+    private const int AreaInstanceScan = 0x1000;
+
     public static int Run(ProcessHandle process, MemoryReader reader, bool deep)
     {
         Console.WriteLine("\n=== CHAIN RECOVERY ===\n");
@@ -82,8 +86,11 @@ internal static class Recovery
         }
         Console.WriteLine("  committed offsets did NOT resolve.");
 
-        // Stage 2 — brute-force the three hops.
+        // Stage 2 — brute-force the three hops; rank hits (first match is often a false positive).
         Console.WriteLine("\n--- Stage 2: brute-force InGameState -> AreaInstance -> LocalPlayer ---");
+        Console.WriteLine($"  scan windows: InGameState 0x{InGameStateScan:X}, AreaInstance 0x{AreaInstanceScan:X}");
+
+        var hits = new List<Hit>();
         foreach (var r in roots)
         {
             var igsList = new List<(string Src, nint Ptr)>();
@@ -101,7 +108,7 @@ internal static class Recovery
 
             foreach (var (src, igs) in igsList.DistinctBy(x => x.Ptr))
             {
-                var igsBlock = new byte[0x800];
+                var igsBlock = new byte[InGameStateScan];
                 if (reader.TryReadBytes(igs, igsBlock) <= 0) continue;
 
                 for (var aiOff = 0; aiOff + 8 <= igsBlock.Length; aiOff += 8)
@@ -109,7 +116,7 @@ internal static class Recovery
                     var ai = (nint)BitConverter.ToInt64(igsBlock, aiOff);
                     if (!Plausible(ai)) continue;
 
-                    var aiBlock = new byte[0xA00];
+                    var aiBlock = new byte[AreaInstanceScan];
                     if (reader.TryReadBytes(ai, aiBlock) <= 0) continue;
 
                     for (var lpOff = 0; lpOff + 8 <= aiBlock.Length; lpOff += 8)
@@ -124,38 +131,81 @@ internal static class Recovery
                         var meta = ReadStdWString(reader, details + Poe2.EntityDetails.Name);
                         if (!meta.StartsWith("Metadata/Characters/", StringComparison.Ordinal)) continue;
 
-                        Console.WriteLine($"  HIT  slot 0x{r.Slot:X16}  via {src}");
-                        Console.WriteLine($"      InGameState.AreaInstanceData = 0x{aiOff:X3}   (committed 0x{Poe2.InGameState.AreaInstanceData:X3})");
-                        Console.WriteLine($"      AreaInstance.LocalPlayer     = 0x{lpOff:X3}   (committed 0x{Poe2.AreaInstance.LocalPlayer:X3})");
-                        Console.WriteLine($"      InGameState 0x{igs:X16}  AreaInstance 0x{ai:X16}  LocalPlayer 0x{lp:X16}");
-                        Console.WriteLine($"      metadata: {meta}");
-                        DumpAreaInstanceCandidates(reader, aiBlock, lpOff);
-                        return 0;
+                        var areaInfo = FindAsciiAreaInfo(reader, aiBlock);
+                        var serverAtLpMinus20 = lpOff >= 0x20 && Plausible((nint)BitConverter.ToInt64(aiBlock, lpOff - 0x20));
+                        var score = 0;
+                        if (areaInfo is not null) score += 100;
+                        if (serverAtLpMinus20) score += 40;
+                        // Historical LocalPlayer lives mid-struct (~0x5xx–0x7xx), not in the header.
+                        if (lpOff is >= 0x400 and <= 0x900) score += 30;
+                        else if (lpOff < 0x100) score -= 50;
+                        // Historical AreaInstanceData is in the mid InGameState block.
+                        if (aiOff is >= 0x200 and <= 0x900) score += 20;
+                        else if (aiOff > 0xA00) score -= 10;
+
+                        hits.Add(new Hit(r.Slot, src, igs, ai, lp, aiOff, lpOff, meta, areaInfo, serverAtLpMinus20, score));
                     }
                 }
             }
         }
 
-        Console.WriteLine("  no LocalPlayer-shaped entity found under any candidate.");
-        return 1;
+        if (hits.Count == 0)
+        {
+            Console.WriteLine("  no LocalPlayer-shaped entity found under any candidate.");
+            return 1;
+        }
+
+        hits = hits
+            .GroupBy(h => (h.AiOff, h.LpOff, h.Ai))
+            .Select(g => g.OrderByDescending(h => h.Score).First())
+            .OrderByDescending(h => h.Score)
+            .ThenBy(h => Math.Abs(h.LpOff - Poe2.AreaInstance.LocalPlayer))
+            .ThenBy(h => Math.Abs(h.AiOff - Poe2.InGameState.AreaInstanceData))
+            .ToList();
+
+        Console.WriteLine($"  {hits.Count} distinct (AreaInstanceData, LocalPlayer) hits — top ranked:\n");
+        var shown = 0;
+        foreach (var h in hits)
+        {
+            if (shown >= (deep ? 12 : 6)) break;
+            shown++;
+            Console.WriteLine($"  #{shown}  score={h.Score}  via {h.Src}");
+            Console.WriteLine($"      InGameState.AreaInstanceData = 0x{h.AiOff:X3}   (committed 0x{Poe2.InGameState.AreaInstanceData:X3})");
+            Console.WriteLine($"      AreaInstance.LocalPlayer     = 0x{h.LpOff:X3}   (committed 0x{Poe2.AreaInstance.LocalPlayer:X3})");
+            Console.WriteLine($"      InGameState 0x{h.Igs:X16}  AreaInstance 0x{h.Ai:X16}  LocalPlayer 0x{h.Lp:X16}");
+            Console.WriteLine($"      metadata: {h.Meta}");
+            Console.WriteLine($"      ServerData @ LocalPlayer-0x20: {(h.ServerAtLpMinus20 ? "yes" : "no")}");
+            if (h.AreaInfo is { } aiInfo)
+                Console.WriteLine($"      AreaInfoPtr +0x{aiInfo.Off:X3} -> \"{aiInfo.Code}\"");
+            else
+                Console.WriteLine("      AreaInfoPtr: (no ASCII area-code row in first 0x200)");
+            DumpAreaInstanceCandidates(reader, h.Ai, h.LpOff);
+            Console.WriteLine();
+        }
+
+        var best = hits[0];
+        if (best.Score < 100)
+        {
+            Console.WriteLine("  ⚠ best hit has no ASCII AreaInfo — likely still a false positive. Enter a zone and re-run, or use --deep.");
+            return 2;
+        }
+
+        Console.WriteLine("  => Apply the #1 offsets above (AreaInstanceData + LocalPlayer + AreaInfoPtr), then run --verify-fields.");
+        return 0;
     }
 
-    /// <summary>
-    /// Once LocalPlayer is located, the rest of the AreaInstance block moves with it (it has
-    /// shifted as one unit in every prior patch). Print the shift plus the re-based neighbours.
-    /// </summary>
-    private static void DumpAreaInstanceCandidates(MemoryReader reader, byte[] aiBlock, int lpOff)
-    {
-        var shift = lpOff - Poe2.AreaInstance.LocalPlayer;
-        Console.WriteLine($"\n      block shift vs committed: {(shift >= 0 ? "+" : "-")}0x{Math.Abs(shift):X}");
-        Console.WriteLine("      re-based block offsets (apply shift, then validate):");
-        Console.WriteLine($"        ServerDataPtr    = 0x{Poe2.AreaInstance.ServerDataPtr + shift:X3}");
-        Console.WriteLine($"        AwakeEntities    = 0x{Poe2.AreaInstance.AwakeEntities + shift:X3}");
-        Console.WriteLine($"        SleepingEntities = 0x{Poe2.AreaInstance.SleepingEntities + shift:X3}");
-        Console.WriteLine($"        TerrainMetadata  = 0x{Poe2.AreaInstance.TerrainMetadata + shift:X3}");
+    private readonly record struct AreaInfoHit(int Off, string Code);
+    private readonly record struct Hit(
+        nint Slot, string Src, nint Igs, nint Ai, nint Lp,
+        int AiOff, int LpOff, string Meta, AreaInfoHit? AreaInfo, bool ServerAtLpMinus20, int Score);
 
-        // AreaInfoPtr: find the offset whose target's first qword is a UTF-16 area code.
-        Console.WriteLine("      AreaInfoPtr candidates (target -> area code string):");
+    /// <summary>
+    /// Area codes are ASCII-ish (e.g. P3_3, G1_Town, Hideout...). Reject CJK false positives that
+    /// pass <see cref="char.IsLetterOrDigit"/>.
+    /// </summary>
+    private static AreaInfoHit? FindAsciiAreaInfo(MemoryReader reader, byte[] aiBlock)
+    {
+        AreaInfoHit? best = null;
         for (var off = 0; off + 8 <= Math.Min(aiBlock.Length, 0x200); off += 8)
         {
             var p = (nint)BitConverter.ToInt64(aiBlock, off);
@@ -163,9 +213,49 @@ internal static class Recovery
             var s = Ptr(reader, p);
             if (!Plausible(s)) continue;
             var code = reader.ReadStringUtf16(s, 32);
-            if (code.Length is >= 3 and <= 31 && code.All(c => char.IsLetterOrDigit(c) || c == '_'))
-                Console.WriteLine($"        +0x{off:X3} -> \"{code}\"{(off == Poe2.AreaInstance.AreaInfoPtr ? "   (committed)" : "")}");
+            if (!IsAsciiAreaCode(code)) continue;
+            // Prefer offsets near the historical AreaInfoPtr (header).
+            if (best is null || Math.Abs(off - Poe2.AreaInstance.AreaInfoPtr) < Math.Abs(best.Value.Off - Poe2.AreaInstance.AreaInfoPtr))
+                best = new AreaInfoHit(off, code);
         }
+        return best;
+    }
+
+    private static bool IsAsciiAreaCode(string code)
+        => code.Length is >= 3 and <= 31
+           && code.All(c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-');
+
+    /// <summary>
+    /// Once LocalPlayer is located, the rest of the AreaInstance block moves with it (it has
+    /// shifted as one unit in every prior patch). Print the shift plus the re-based neighbours.
+    /// </summary>
+    private static void DumpAreaInstanceCandidates(MemoryReader reader, nint ai, int lpOff)
+    {
+        var aiBlock = new byte[AreaInstanceScan];
+        if (reader.TryReadBytes(ai, aiBlock) <= 0) return;
+
+        var shift = lpOff - Poe2.AreaInstance.LocalPlayer;
+        Console.WriteLine($"      block shift vs committed: {(shift >= 0 ? "+" : "-")}0x{Math.Abs(shift):X}");
+        Console.WriteLine("      re-based block offsets (apply shift, then validate):");
+        Console.WriteLine($"        ServerDataPtr    = 0x{Poe2.AreaInstance.ServerDataPtr + shift:X3}");
+        Console.WriteLine($"        AwakeEntities    = 0x{Poe2.AreaInstance.AwakeEntities + shift:X3}");
+        Console.WriteLine($"        SleepingEntities = 0x{Poe2.AreaInstance.SleepingEntities + shift:X3}");
+        Console.WriteLine($"        TerrainMetadata  = 0x{Poe2.AreaInstance.TerrainMetadata + shift:X3}");
+
+        Console.WriteLine("      AreaInfoPtr candidates (ASCII area codes only):");
+        var any = false;
+        for (var off = 0; off + 8 <= Math.Min(aiBlock.Length, 0x200); off += 8)
+        {
+            var p = (nint)BitConverter.ToInt64(aiBlock, off);
+            if (!Plausible(p)) continue;
+            var s = Ptr(reader, p);
+            if (!Plausible(s)) continue;
+            var code = reader.ReadStringUtf16(s, 32);
+            if (!IsAsciiAreaCode(code)) continue;
+            any = true;
+            Console.WriteLine($"        +0x{off:X3} -> \"{code}\"{(off == Poe2.AreaInstance.AreaInfoPtr ? "   (committed)" : "")}");
+        }
+        if (!any) Console.WriteLine("        (none)");
     }
 
     private static string ReadStdWString(MemoryReader reader, nint addr)

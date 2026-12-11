@@ -950,12 +950,14 @@ public sealed class RadarApp : IDisposable
             if (pr is not { } p) continue;
             var group = CategoryGroup(p.Category);
             if (!enabled.Contains(group)) continue;          // category group toggled off
-            if (p.Exalted < GroundFloor(group)) continue;    // below this bucket's value floor
+            // A stack tag ("5x Chaos Orb") is worth count × unit — price the whole pile, like the hover does.
+            var total = p.Exalted * StackCount(text);
+            if (total < GroundFloor(group)) continue;        // below this bucket's value floor
             // Low-listing confidence: a price backed by fewer than MinQuantity live listings is flagged
             // with a "?" rather than hidden (0 volume = no data, not low confidence — see LowConfidence).
-            var value = _priceBook.Format(p.Exalted);
+            var value = _priceBook.Format(total);
             if (LowConfidence(p.Quantity)) value += " ?";
-            specs.Add(new LootTagSpec(el, text, value, p.Exalted >= cfg.HighlightMinEx));
+            specs.Add(new LootTagSpec(el, text, value, total >= cfg.HighlightMinEx));
         }
         _lootTags = specs.Count > 0 ? new LootTagRender(specs) : LootTagRender.Empty;
     }
@@ -1011,6 +1013,17 @@ public sealed class RadarApp : IDisposable
         while (i < name.Length && char.IsDigit(name[i])) i++;
         return i > 0 && i < name.Length && (name[i] == 'x' || name[i] == 'X')
             ? name[(i + 1)..].TrimStart() : name;
+    }
+
+    /// <summary>The leading stack count of a loot tag ("5x Chaos Orb" → 5); 1 when there is no
+    /// "&lt;count&gt;x " prefix.</summary>
+    private static int StackCount(string raw)
+    {
+        var name = raw?.Trim() ?? "";
+        var i = 0;
+        while (i < name.Length && char.IsDigit(name[i])) i++;
+        return i > 0 && i < name.Length && (name[i] == 'x' || name[i] == 'X')
+               && int.TryParse(name.AsSpan(0, i), out var n) && n > 1 ? n : 1;
     }
 
     /// <summary>Resolve every runeshape-monolith device in the area (the persistent Expedition2Encounter
