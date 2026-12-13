@@ -671,8 +671,8 @@ public static class Poe2
     /// the shallowest stable path). <see cref="ExpectedChildCount"/> is a secondary signature (18 children).</summary>
     public static class AtlasPanel
     {
-        public const int UiRootChildIndex  = 21; // ✓ live 2026-11 — was 22 until the 2026-11 patch; confirmed by 18 children + visible while open (--atlas-gates). Stable across a cold restart.
-        public const int ExpectedChildCount = 18; // ✓ signature (panel had 18 children closed + open)
+        public const int UiRootChildIndex  = 23; // ✓ live 2026-12 PoE2 1.0 — was 21 (2026-11) / 22. Found by --atlas-gates: largest subtree (14k descendants), flags 0x562EF5 (open), 22 children.
+        public const int ExpectedChildCount = 22; // ✓ 2026-12 1.0 signature (was 18 before 1.0)
     }
 
     /// <summary>World hover tracker (community, 2026-06-07): <c>*(UiRoot+0x7D8)+0x630</c>; hovered entity

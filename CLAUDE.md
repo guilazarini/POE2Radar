@@ -151,7 +151,8 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   InventoryItemStruct: Item entity `+0x00`, Slot `+0x08`. Item = Entity; Mods rarity `+0x94`/identified
   `+0x90`, affix vecs Implicit `+0xA0`/ Explicit `+0xB8`/Enchant `+0xD0` (ModArrayStruct stride `0x40`,
   `+0x28` → Mods.dat row → first qword → UTF-16 internal mod id); Stack count `+0x18`; RenderItem art `+0x28`.
-- Atlas (2026-11 values; **re-validate on 1.0**): panel gate `AtlasPanel.UiRootChildIndex` = 21 (was 22 —
+- Atlas (panel gate re-pinned for 1.0, rest **still 2026-11 values; re-validate**): `AtlasPanel.UiRootChildIndex` = 23
+  with 22 children (found by `--atlas-gates`; was 21 / 18 children). Previously 21 (was 22 —
   a stale index reads as "atlas closed", so 0 nodes and no error); node GridPos `+0x320`, content row
   `+0x310`, nodeData status `+0x2CF`. Validate with `--atlas-gates` + `--atlas-gridscan --grid 0x320`
   with the Atlas open.

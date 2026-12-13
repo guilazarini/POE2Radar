@@ -152,7 +152,7 @@ Referência para perceber padrões. Note que alguns campos **voltaram** a valore
 | `AreaInstance.AwakeEntities` | `0x6F0` | `0x718` | `0x750` |
 | `AreaInstance.SleepingEntities` | `0x700` | `0x728` | `0x760` |
 | `AreaInstance.TerrainMetadata` | `0x8D0` | `0x8F8` | `0x940` |
-| `AtlasPanel.UiRootChildIndex` | 22 | 21 | ? |
+| `AtlasPanel.UiRootChildIndex` | 22 | 21 | `23` (22 filhos; só `--atlas-gates`, resto do Atlas não revalidado) |
 | `AtlasNode.GridPos` | `0x310` | `0x320` | ? |
 | `AtlasNode.DataStatus` | `0x2BC` | `0x2CF` | ? |
 

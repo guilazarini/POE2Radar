@@ -606,6 +606,30 @@ internal static class AtlasGates
     private static nint Ptr(MemoryReader r, nint a)
         => r.TryReadStruct<nint>(a, out var p) && p >= 0x10000 && p < 0x7FFFFFFFFFFF ? p : 0;
 
+    private static int CountDescendants(MemoryReader r, nint root, int cap)
+    {
+        var count = 0;
+        var stack = new Stack<nint>();
+        stack.Push(root);
+        while (stack.Count > 0 && count < cap)
+        {
+            var el = stack.Pop();
+            var f = Ptr(r, el + Poe2.UiElement.Children);
+            var l = Ptr(r, el + Poe2.UiElement.ChildrenEnd);
+            if (f == 0 || l <= f) continue;
+            var n = (int)((l - f) / 8);
+            if (n > 20000) continue;
+            for (var i = 0; i < n; i++)
+            {
+                var c = Ptr(r, f + i * 8);
+                if (c == 0) continue;
+                count++;
+                stack.Push(c);
+            }
+        }
+        return count;
+    }
+
     private static bool Visible(MemoryReader r, nint el)
         => r.TryReadStruct<uint>(el + Poe2.UiElement.Flags, out var f)
            && (f & (1u << Poe2.UiElement.FlagVisibleBit)) != 0;
@@ -654,6 +678,40 @@ internal static class AtlasGates
         }
         Console.WriteLine();
 
+        // Every UiRoot child with a panel-ish child count, visible or not (closed atlas = hidden).
+        Console.WriteLine("      ALL UiRoot children with 10..30 children (index: count flags vis):");
+        for (var i = 0; i < n; i++)
+        {
+            var c = Ptr(reader, first + i * 8);
+            if (c == 0) continue;
+            var cf = Ptr(reader, c + Poe2.UiElement.Children);
+            var cl = Ptr(reader, c + Poe2.UiElement.ChildrenEnd);
+            var cc = cf != 0 && cl > cf ? (int)((cl - cf) / 8) : 0;
+            if (cc is < 10 or > 30) continue;
+            reader.TryReadStruct<uint>(c + Poe2.UiElement.Flags, out var fl);
+            Console.WriteLine($"        [{i}] 0x{c:X} children={cc} flags=0x{fl:X8} vis={(Visible(reader, c) ? 1 : 0)}{(cc == Poe2.AtlasPanel.ExpectedChildCount ? "   <= 18-child signature" : "")}");
+        }
+
+        // Which UiRoot child CONTAINS the atlas canvas? Walk any node-class-looking descendants is
+        // expensive; instead look for the child whose subtree holds the canvas found by --atlas-probe:
+        // the child with the largest total descendant count under it.
+        {
+            var best = (idx: -1, total: 0);
+            for (var i = 0; i < n; i++)
+            {
+                var c = Ptr(reader, first + i * 8);
+                if (c == 0) continue;
+                var total = CountDescendants(reader, c, 200000);
+                if (total > best.total) best = (i, total);
+            }
+            if (best.idx >= 0)
+            {
+                var c = Ptr(reader, first + best.idx * 8);
+                reader.TryReadStruct<uint>(c + Poe2.UiElement.Flags, out var fl);
+                Console.WriteLine($"      LARGEST subtree: UiRoot child [{best.idx}] 0x{c:X} descendants={best.total} flags=0x{fl:X8} vis={(Visible(reader, c) ? 1 : 0)}");
+            }
+        }
+
         // GATE 2/3 — detection + hierarchical visibility, via the REAL reader.
         var atlas = new Poe2Atlas(reader);
         var nodes = atlas.ReadNodes(igs);
@@ -661,7 +719,8 @@ internal static class AtlasGates
         var vis = nodes.Where(x => x.Visible).ToList();
         var named = nodes.Count(x => !string.IsNullOrEmpty(x.MapCode));
         Console.WriteLine($"      visible={vis.Count}/{nodes.Count}   with MapCode={named}/{nodes.Count}");
-        Console.WriteLine($"      relPos span: X[{nodes.Min(x => x.X):0}..{nodes.Max(x => x.X):0}] Y[{nodes.Min(x => x.Y):0}..{nodes.Max(x => x.Y):0}]");
+        if (nodes.Count > 0)
+            Console.WriteLine($"      relPos span: X[{nodes.Min(x => x.X):0}..{nodes.Max(x => x.X):0}] Y[{nodes.Min(x => x.Y):0}..{nodes.Max(x => x.Y):0}]");
         foreach (var v in vis.Take(6))
             Console.WriteLine($"      VIS grid=({v.GridX},{v.GridY}) rel=({v.X:0.#},{v.Y:0.#}) scale={v.Scale} size={v.W}x{v.H} '{v.MapName}' [{v.MapCode}]");
         if (vis.Count == 0)
