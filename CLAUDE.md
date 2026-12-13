@@ -1,4 +1,4 @@
-# POE2Radar — Contributor Guide
+﻿# POE2Radar — Contributor Guide
 
 External memory-reading **map/radar overlay for Path of Exile 2**. .NET 10, Windows, x64 only.
 Reads game state out of process (no injection) and draws an overlay; an opt-in auto-flask feature
@@ -151,11 +151,12 @@ is rescaled by liveZoom/calibZoom each frame. See `resources/atlas-research-note
   InventoryItemStruct: Item entity `+0x00`, Slot `+0x08`. Item = Entity; Mods rarity `+0x94`/identified
   `+0x90`, affix vecs Implicit `+0xA0`/ Explicit `+0xB8`/Enchant `+0xD0` (ModArrayStruct stride `0x40`,
   `+0x28` → Mods.dat row → first qword → UTF-16 internal mod id); Stack count `+0x18`; RenderItem art `+0x28`.
-- Atlas (panel gate re-pinned for 1.0, rest **still 2026-11 values; re-validate**): `AtlasPanel.UiRootChildIndex` = 23
-  with 22 children (found by `--atlas-gates`; was 21 / 18 children). Previously 21 (was 22 —
-  a stale index reads as "atlas closed", so 0 nodes and no error); node GridPos `+0x320`, content row
-  `+0x310`, nodeData status `+0x2CF`. Validate with `--atlas-gates` + `--atlas-gridscan --grid 0x320`
-  with the Atlas open.
+- Atlas (✓ live on 1.0, 2026-12): panel gate `AtlasPanel.UiRootChildIndex` = 23 (a stale index reads as "atlas closed",
+  so 0 nodes and no error). Node fields moved +0x28 as a block: GridPos `+0x348`, Flags `+0x357`, Biome `+0x356`,
+  Content row `+0x338`, MapNodeId `+0x328`; nodeData (`*(*(node+0x10)+0x20)`): status `+0x2F7`, biome `+0x2F6`,
+  rolled map id `+0x2B0`; canvas edge vector `+0x5E8`; current-location marker ptr `+0x2F0`. A wrong GridPos makes
+  node-class detection pick an impostor class (nodes with relPos 0,0, no names). Recover with
+  `--atlas-classes` (real node class + GridPos) then `--atlas-fields --grid 0x<GridPos>` (all other fields by shape).
 - Camera W2S matrix is at Camera `+0x190` (✓ `--camera` 2026-12). Area Name is via AreaInfo `+0x08`.
 
 ## Releasing

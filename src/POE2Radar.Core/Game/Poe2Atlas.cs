@@ -1,4 +1,4 @@
-namespace POE2Radar.Core.Game;
+﻿namespace POE2Radar.Core.Game;
 
 /// <summary>
 /// Read-only reader for the PoE2 Atlas. Exposes (a) the map-archetype CATALOG + current-region map set
@@ -449,6 +449,46 @@ public sealed class Poe2Atlas
     /// defaults only when the full map/content set is available.</summary>
     public bool AllTagsResolved { get; private set; }
 
+    /// <summary>Post-patch DIAGNOSTIC (read-only): raw bytes of the cached canvas and a few sample nodes
+    /// (+ each node's nodeData struct), as hex, so field offsets can be re-pinned from the overlay's own
+    /// API when the Research probes can't run.</summary>
+    public object DebugDump(int samples)
+    {
+        lock (_nodeLock)
+        {
+            if (_nodeCanvas == 0 || _nodeVtable == 0) return new { canvas = "not detected" };
+            static string Hex(byte[] b, int n) => Convert.ToHexString(b, 0, n).ToLowerInvariant();
+            var cb = new byte[0x800];
+            var cn = _reader.TryReadBytes(_nodeCanvas, cb);
+            var first = Ptr(_nodeCanvas + Poe2.UiElement.Children);
+            _reader.TryReadStruct<nint>(_nodeCanvas + Poe2.UiElement.ChildrenEnd, out var last);
+            var count = first != 0 && last > first ? (int)(((long)last - (long)first) / 8) : 0;
+            var list = new List<object>();
+            for (var s = 0; s < samples && count > 0; s++)
+            {
+                var idx = (int)((long)count * s / samples);
+                var el = Ptr(first + (nint)(idx * 8L));
+                if (el == 0) continue;
+                var nb = new byte[0x800];
+                var nn = _reader.TryReadBytes(el, nb);
+                var storage = Ptr(el + Poe2.AtlasNode.DataStorage);
+                var model = storage != 0 ? Ptr(storage + Poe2.AtlasNode.DataModel) : 0;
+                var mb = new byte[0x400];
+                var mn = model != 0 ? _reader.TryReadBytes(model, mb) : 0;
+                list.Add(new
+                {
+                    index = idx, el = $"0x{el:X}", vtable = $"0x{Ptr(el):X}", storage = $"0x{storage:X}", model = $"0x{model:X}",
+                    node = Hex(nb, Math.Max(0, nn)), nodeData = Hex(mb, Math.Max(0, mn)),
+                });
+            }
+            return new
+            {
+                canvas = $"0x{_nodeCanvas:X}", vtable = $"0x{_nodeVtable:X}", childCount = count,
+                canvasBytes = Hex(cb, Math.Max(0, cn)), samples = list,
+            };
+        }
+    }
+
     private void Invalidate() { _nodeCanvas = 0; _nodeVtable = 0; _hiddenTicks = 0; _tagCache.Clear(); _graph.Clear(); _graphCanvas = 0; _currentMarker = 0; }
 
     /// <summary>The player's CURRENT atlas node grid coord (the "player icon" tile), via the marker element
@@ -797,7 +837,7 @@ public sealed class Poe2Atlas
 
         // Rolled content lives on the EndgameMapAtlas row at +0x310 (null ⇒ no headline/mechanic content,
         // but the node may still carry CONTENT BADGES — read below regardless).
-        var row = Ptr(el + 0x310);
+        var row = Ptr(el + Poe2.AtlasNode.Content);
         if (row != 0)
         {
             // Headline content: row+0x38 → content row; +0x30 is a pointer to the (NUL-terminated UTF-16)

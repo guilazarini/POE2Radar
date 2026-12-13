@@ -1,4 +1,4 @@
-# Recuperação pós-patch do POE2Radar
+﻿# Recuperação pós-patch do POE2Radar
 
 Guia para quando uma atualização do Path of Exile 2 quebra o overlay. Foi escrito a partir da
 recuperação do patch de 2026-11 (v0.19.0 e v0.19.1). `CLAUDE.md` traz a arquitetura; este arquivo traz
@@ -74,7 +74,9 @@ Eles podem mudar mesmo quando o layout de `UiElement` fica igual.
 3. `--atlas-gridscan --grid 0x<GridPos>`: a seção `nodeData status vs element Flags` cruza o status com as
    flags do nó. O offset certo é o que dá pares iguais, como `03,03` e `13,13`, **sem divergência**.
 4. `--atlas-marker`: deve achar exatamente 1 marcador, com o `CurrentMarkerNodePtr` compilado.
-5. `--atlas-resolve` com o cursor sobre um nó: confirma a linha de conteúdo em `+0x310`.
+5. `--atlas-resolve` com o cursor sobre um nó: confirma a linha de conteúdo (`AtlasNode.Content`).
+6. Se o `GridPos` mudou e o Atlas vem com nós sem posição/nome: `--atlas-classes` (acha a classe real do nó e o
+   `GridPos`) e depois `--atlas-fields --grid 0x<GridPos>` (re-fixa todos os demais campos por formato).
 
 ### Etapa 6: monstros (precisa de uma área com monstros)
 
@@ -108,9 +110,9 @@ Confie nos valores e nos resultados, não nos textos fixos das sondas:
 | `--find-map` | `[+0x180]` nas flags | O valor impresso vem de `Flags` (`+0x168`) |
 | `--atlas-probe` | Seções `[3]` e `[6]` com `+0x118`, `+0x130`, `+0x180`, `+0x288` | Offsets antigos; vale `Poe2Offsets.cs` |
 | `--inventory` | `ServerData(+0x580)`, `LocalPlayer(+0x5A0)` | Eram `+0x5B8` e `+0x5D8` |
-| `--atlas-marker` | "+0x300" | Usa `CurrentMarkerNodePtr` (`0x2E8`) |
+| `--atlas-marker` | "+0x300" | Usa `CurrentMarkerNodePtr` (`0x2F0`) |
 | `--atlas-graph` | `DRIFT` nas conexões | Compara com o GameHelper2, não com o nosso valor |
-| `--atlas-graph` | `mapId 'Map.' read: 0/200` | Testa o antigo `+0x2A0`; o real é `DataMapId` (`0x290`) |
+| `--atlas-graph` | `mapId 'Map.' read: 0/200` | Testa o antigo `+0x2A0`; o real é `DataMapId` (`0x2B0`) |
 
 ### Coisas que parecem bug e não são
 

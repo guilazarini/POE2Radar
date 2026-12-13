@@ -46,6 +46,13 @@ if (HasFlag(args, "--ui-parentscan"))
 if (HasFlag(args, "--atlas-strings"))
     return POE2Radar.Research.AtlasStringScan.Run(process, reader, TryGetStrArg(args, "--needle") ?? "Map");
 
+if (HasFlag(args, "--atlas-fields"))
+    return POE2Radar.Research.AtlasFields.Run(process, reader,
+        TryGetStrArg(args, "--grid") is { } g && g.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? Convert.ToInt32(g, 16) : Poe2.AtlasNode.GridPos);
+
+if (HasFlag(args, "--atlas-classes"))
+    return POE2Radar.Research.AtlasClasses.Run(process, reader);
+
 if (HasFlag(args, "--atlas-gates"))
     return POE2Radar.Research.AtlasGates.Run(process, reader);
 

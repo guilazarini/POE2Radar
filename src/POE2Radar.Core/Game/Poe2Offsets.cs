@@ -1,4 +1,4 @@
-namespace POE2Radar.Core.Game;
+﻿namespace POE2Radar.Core.Game;
 
 /// <summary>
 /// PoE2 memory offsets — the going-forward source of truth, sourced from the GameHelper2
@@ -610,14 +610,14 @@ public static class Poe2
 
     public static class AtlasNode
     {
-        public const int MapNodeId   = 0x300; // ✓ u32 — distinct per node
-        public const int Content     = 0x310; // ✓ live 2026-11 — EndgameMapAtlas row ptr again (2026-09-05 had GridPos here); 523/866 nodes carry one, --atlas-resolve reads its names.
-        public const int State       = 0x32C; // (community) u8 state (seen =1 on loaded nodes)
-        public const int Biome       = 0x32E; // ⚠ 2026-09-05: NO LONGER a 0..12 biome index (byte scatter 0..255). Independently confirmed by --atlas-nodescan finding no biome-shaped field anywhere on the node or its data struct. Unresolved — do not rely on it.
-        public const int Flags       = 0x32F; // (community) u8: bit0 unlocked, bit1 visited
-        public const int GridPos     = 0x320;  // ✓ live 2026-11 StdTuple2D<int> X[-64..47] Y[-32..63] — the node-graph key. 2026-11 patch: back to 0x320 (2026-09-05 had it at 0x310). // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
-        public const int Completion  = 0x339; // (community) u8 per-node completion id
-        public const int ContentVec  = 0x350; // (community) StdVector begin (content list); End @ +0x358
+        public const int MapNodeId   = 0x328; // ✓ u32 — distinct per node
+        public const int Content     = 0x338; // ✓ live 2026-11 — EndgameMapAtlas row ptr again (2026-09-05 had GridPos here); 523/866 nodes carry one, --atlas-resolve reads its names.
+        public const int State       = 0x354; // (community) u8 state (seen =1 on loaded nodes)
+        public const int Biome       = 0x356; // ⚠ 2026-09-05: NO LONGER a 0..12 biome index (byte scatter 0..255). Independently confirmed by --atlas-nodescan finding no biome-shaped field anywhere on the node or its data struct. Unresolved — do not rely on it.
+        public const int Flags       = 0x357; // (community) u8: bit0 unlocked, bit1 visited
+        public const int GridPos     = 0x348;  // ✓ live 2026-11 StdTuple2D<int> X[-64..47] Y[-32..63] — the node-graph key. 2026-11 patch: back to 0x320 (2026-09-05 had it at 0x310). // ✓ live 2026-06-08 — StdTuple2D<int> atlas grid coord (X,Y); 1:1 with node, range small (e.g. X[-16..31] Y[0..47]). The key for node-graph pathfinding. (GameHelper2-sourced)
+        public const int Completion  = 0x361; // (community) u8 per-node completion id
+        public const int ContentVec  = 0x378; // (community) StdVector begin (content list); End @ +0x358
 
         /// <summary>Alternate node-DATA model (GameHelper2): <c>*(*(node+0x10)+0x20)</c> → a struct with
         /// biome <c>+0x2CE</c> / status byte <c>+0x2CF</c> (bit0 accessible, bit1 completed) / mapId at
@@ -627,12 +627,12 @@ public static class Poe2
         /// deeper model is an alternate source, not required.</summary>
         public const int DataStorage = 0x10;   // *(node+0x10) → storage
         public const int DataModel   = 0x20;   // *(storage+0x20) → nodeData
-        public const int DataBiome   = 0x2CE;  // u8 within nodeData
-        public const int DataStatus  = 0x2CF;  // ✓ live 2026-11 — u8 within nodeData: bit0 accessible, bit1 completed, bit2 locked. 2026-11 patch: back to 0x2CF (was 0x2BC, which now reads a constant 0x7D/0x00); agrees 866/866 with the element Flags byte (--atlas-gridscan cross-check).
+        public const int DataBiome   = 0x2F6;  // u8 within nodeData
+        public const int DataStatus  = 0x2F7;  // ✓ live 2026-11 — u8 within nodeData: bit0 accessible, bit1 completed, bit2 locked. 2026-11 patch: back to 0x2CF (was 0x2BC, which now reads a constant 0x7D/0x00); agrees 866/866 with the element Flags byte (--atlas-gridscan cross-check).
                                                // 2026-09-05: was 0x2CF, which now reads a CONSTANT — so every node reported
                                                // Completed=true and `atlasHideCompleted` hid the entire atlas. Re-found by
                                                // --atlas-gridscan's status sweep: {1 x177 accessible, 3 x70 completed, 4 x153 locked}.
-        public const int DataMapId   = 0x290;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
+        public const int DataMapId   = 0x2B0;  // ✓ live 2026-09-05 — ptr chain → UTF-16 "MapXxx" (the ROLLED map). 2026-09-05: was 0x2A0.  // ptr chain → UTF-16 "MapXxx"
     }
 
     /// <summary>Atlas CONNECTION GRAPH (✓ live 2026-06-08, GameHelper2-sourced). The node canvas (the
@@ -645,7 +645,7 @@ public static class Poe2
     /// Re-discover after a patch with <c>POE2Radar.Research --atlas-graph</c>.</summary>
     public static class AtlasGraph
     {
-        public const int ConnectionsVec = 0x590; // ✓ live 2026-09-05 canvas StdVector<edge>; End @ +0x598. 2026-09-05: was 0x5A8 (-0x18). // on the node canvas: StdVector<edge> begin; End @ +0x5B0
+        public const int ConnectionsVec = 0x5E8; // ✓ live 2026-09-05 canvas StdVector<edge>; End @ +0x598. 2026-09-05: was 0x5A8 (-0x18). // on the node canvas: StdVector<edge> begin; End @ +0x5B0
         public const int EdgeStride     = 20;
         public const int EdgeSourceOff  = 0x04;  // StdTuple2D<int>
         public const int EdgeTargetOff  = 0x0C;  // StdTuple2D<int>
@@ -656,7 +656,7 @@ public static class Poe2
         /// accessor is structural, not vtable-keyed (the marker's class drifts per patch), so it's found by
         /// "the lone non-node element whose +0x300 ∈ node set". <c>currentNode = *(marker + 0x300)</c>, then
         /// read the node's <see cref="AtlasNode.GridPos"/>. Re-discover with <c>--atlas-marker</c>.</summary>
-        public const int CurrentMarkerNodePtr = 0x2E8; // ✓ live 2026-09-05. 2026-09-05: was 0x300.
+        public const int CurrentMarkerNodePtr = 0x2F0; // ✓ live 2026-09-05. 2026-09-05: was 0x300.
     }
 
     /// <summary>Atlas screen panel — a PERSISTENT direct child of UiRoot (the element at
